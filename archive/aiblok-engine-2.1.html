@@ -1,0 +1,833 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Aiblok engine · Расширенная версия</title>
+    <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+    <style>
+        body {
+            touch-action: manipulation;
+            overflow: hidden;
+            background-color: #1a1a1a;
+            color: white;
+            font-family: 'Segoe UI', sans-serif;
+        }
+        .block {
+            cursor: grab;
+            user-select: none;
+            touch-action: none;
+            transition: transform 0.1s, box-shadow 0.2s;
+            box-shadow: 0 4px 0 rgba(0,0,0,0.3);
+        }
+        .block:active {
+            transform: translateY(2px);
+            box-shadow: 0 2px 0 rgba(0,0,0,0.3);
+        }
+        .workspace {
+            background-image: radial-gradient(#333 1px, transparent 1px);
+            background-size: 20px 20px;
+            min-height: 200px;
+        }
+        .scroll-hide::-webkit-scrollbar {
+            display: none;
+        }
+        .game-canvas {
+            background: #1e2b3a;
+            border: 2px solid #3a4a5a;
+            border-radius: 12px;
+            position: relative;
+            overflow: hidden;
+            box-shadow: inset 0 0 20px rgba(0,0,0,0.6);
+        }
+        .category-title {
+            cursor: pointer;
+            background: #2a2a2a;
+            padding: 8px 12px;
+            border-radius: 8px;
+            margin-bottom: 4px;
+            font-weight: bold;
+            color: #ffd966;
+            display: flex;
+            justify-content: space-between;
+        }
+        .category-blocks {
+            display: none;
+            padding-left: 8px;
+            border-left: 2px solid #444;
+            margin-bottom: 12px;
+        }
+        .category-blocks.open {
+            display: block;
+        }
+        .object-on-canvas {
+            position: absolute;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            font-size: 2rem;
+            filter: drop-shadow(0 4px 2px black);
+            transition: left 0.05s, top 0.05s;
+            pointer-events: none;
+        }
+        .object-on-canvas span {
+            font-size: 0.7rem;
+            background: rgba(0,0,0,0.5);
+            padding: 2px 6px;
+            border-radius: 12px;
+            margin-top: -8px;
+        }
+        .control-btn {
+            background: #3a4a5a;
+            border-radius: 16px;
+            font-size: 1.2rem;
+            font-weight: bold;
+            color: white;
+            border: none;
+            box-shadow: 0 4px 0 #1f2a33;
+            transition: 0.05s linear;
+            touch-action: manipulation;
+        }
+        .control-btn:active {
+            transform: translateY(4px);
+            box-shadow: none;
+        }
+        #varPanel {
+            background: rgba(0,0,0,0.7);
+            backdrop-filter: blur(4px);
+            border-radius: 12px;
+            padding: 8px 12px;
+            font-size: 0.8rem;
+            border: 1px solid #ffd966;
+            color: #ffd966;
+        }
+
+        /* --- Мобильная адаптация --- */
+        header {
+            padding-top: max(0.75rem, env(safe-area-inset-top));
+        }
+        #gameOverlay {
+            padding-bottom: max(1rem, env(safe-area-inset-bottom));
+        }
+        .block, .category-title {
+            min-height: 44px;
+            display: flex;
+            align-items: center;
+        }
+        .category-blocks .block {
+            display: flex;
+        }
+        .mobile-tabs {
+            display: flex;
+            background: #18181b;
+            border-bottom: 1px solid #3f3f46;
+        }
+        .mobile-tab-btn {
+            flex: 1;
+            padding: 10px 8px;
+            text-align: center;
+            font-size: 0.85rem;
+            font-weight: bold;
+            color: #a1a1aa;
+            background: transparent;
+            border: none;
+            border-bottom: 3px solid transparent;
+        }
+        .mobile-tab-btn.active {
+            color: #ffd966;
+            border-bottom-color: #ffd966;
+            background: #27272a;
+        }
+        @media (min-width: 768px) {
+            .mobile-tabs { display: none; }
+        }
+        @media (max-width: 767px) {
+            aside.panel-hidden-mobile,
+            section.panel-hidden-mobile {
+                display: none !important;
+            }
+        }
+        #gameControls {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            grid-template-rows: repeat(3, 1fr);
+            max-width: 280px;
+            margin-left: auto;
+            margin-right: auto;
+            gap: 8px;
+        }
+        #gameControls .control-btn {
+            min-height: 56px;
+            font-size: 1.5rem;
+        }
+        #pcHint { display: none; text-align: center; color: #a1a1aa; font-size: 0.9rem; margin-top: 12px; }
+        #pcHint kbd {
+            background: #3f3f46; border-radius: 6px; padding: 2px 8px; margin: 0 2px;
+            color: #ffd966; font-family: inherit; font-weight: bold; box-shadow: 0 2px 0 #18181b;
+        }
+        @media (hover: hover) and (pointer: fine) {
+            #gameControls { display: none; }
+            #pcHint.on { display: block; }
+        }
+    </style>
+</head>
+<body class="flex flex-col h-screen">
+
+    <header class="p-3 bg-zinc-900 flex justify-between items-center border-b border-zinc-700 gap-2">
+        <h1 class="text-sm sm:text-lg font-bold text-yellow-500 flex items-center gap-2 truncate">🧱 <span class="hidden xs:inline sm:inline">Aiblok Engine</span> <span class="text-xs bg-zinc-800 px-2 py-1 rounded-full">2.1</span></h1>
+        <div class="flex gap-2 shrink-0">
+            <button id="runBtn" title="Пуск (Ctrl+Enter)" class="bg-green-600 px-3 sm:px-4 py-2 rounded-full font-bold active:bg-green-700 shadow-lg text-sm sm:text-base">🚀 ПУСК</button>
+            <button id="clearBtn" class="bg-red-600 px-3 sm:px-4 py-2 rounded-full font-bold active:bg-red-700 text-sm sm:text-base">🗑️</button>
+        </div>
+    </header>
+
+    <div class="mobile-tabs">
+        <button id="tabPalette" class="mobile-tab-btn active">📚 Блоки</button>
+        <button id="tabWorkspace" class="mobile-tab-btn">📝 Скрипт</button>
+    </div>
+
+    <main class="flex-1 flex flex-col md:flex-row overflow-hidden">
+        <aside id="palettePanel" class="w-full md:w-80 bg-zinc-800 p-2 overflow-y-auto border-r border-zinc-700 scroll-hide">
+            <p class="text-xs text-zinc-400 mb-3 uppercase font-bold flex items-center gap-1">📚 БИБЛИОТЕКА БЛОКОВ</p>
+            <div id="palette-categories">
+                <div class="category-title" data-cat="events">🔔 События <span>▼</span></div>
+                <div class="category-blocks open" id="cat-events">
+                    <div class="block bg-yellow-600 p-2 rounded text-sm font-bold mb-2" draggable="true" data-type="onStart">🚩 При старте</div>
+                    <div class="block bg-orange-600 p-2 rounded text-sm mb-2" draggable="true" data-type="onButtonTouch">🕹️ Когда касается кнопки [имя_кнопки]</div>
+                    <div class="block bg-orange-500 p-2 rounded text-sm mb-2" draggable="true" data-type="onCollide">💥 Когда [объект1] сталкивается с [объект2]</div>
+                </div>
+
+                <div class="category-title" data-cat="objects">🧩 Объекты <span>▼</span></div>
+                <div class="category-blocks open" id="cat-objects">
+                    <div class="block bg-blue-600 p-2 rounded text-sm mb-2" draggable="true" data-type="createChar">👤 Создать персонажа [имя]</div>
+                    <div class="block bg-blue-500 p-2 rounded text-sm mb-2" draggable="true" data-type="createBlock">📦 Создать блок [имя]</div>
+                    <div class="block bg-blue-400 p-2 rounded text-sm mb-2" draggable="true" data-type="createBtn">🔘 Создать кнопку [имя]</div>
+                    <div class="block bg-emerald-600 p-2 rounded text-sm mb-2" draggable="true" data-type="setPosition">📍 Точка появления [объект] X [x] Y [y]</div>
+                </div>
+
+                <div class="category-title" data-cat="control">🎮 Управление <span>▼</span></div>
+                <div class="category-blocks open" id="cat-control">
+                    <div class="block bg-purple-600 p-2 rounded text-sm mb-2" draggable="true" data-type="controlObj">🕹️ Управление [предмет] стрелками</div>
+                </div>
+
+                <div class="category-title" data-cat="vars">📊 Переменные <span>▼</span></div>
+                <div class="category-blocks open" id="cat-vars">
+                    <div class="block bg-teal-600 p-2 rounded text-sm mb-2" draggable="true" data-type="createVar">💎 Создать переменную [имя]</div>
+                    <div class="block bg-teal-500 p-2 rounded text-sm mb-2" draggable="true" data-type="setVar">📝 Присвоить [имя] = [значение]</div>
+                    <div class="block bg-teal-400 p-2 rounded text-sm mb-2" draggable="true" data-type="incVar">➕ Увеличить [имя] на [1]</div>
+                </div>
+
+                <div class="category-title" data-cat="physics">⚙️ Физика и действия <span>▼</span></div>
+                <div class="category-blocks open" id="cat-physics">
+                    <div class="block bg-rose-600 p-2 rounded text-sm mb-2" draggable="true" data-type="moveAway">↩️ двигаться от [объект]</div>
+                    <div class="block bg-rose-500 p-2 rounded text-sm mb-2" draggable="true" data-type="blockPass">🚫 не пропускать [объект]</div>
+                    <div class="block bg-rose-400 p-2 rounded text-sm mb-2" draggable="true" data-type="disappear">💨 исчезнуть [объект]</div>
+                    <div class="block bg-amber-600 p-2 rounded text-sm mb-2" draggable="true" data-type="changeVarOnTouch">🔁 изменить переменную [имя] на [значение] при касании</div>
+                    <div class="block bg-amber-500 p-2 rounded text-sm mb-2" draggable="true" data-type="endGame">⏹️ завершить игру</div>
+                </div>
+            </div>
+        </aside>
+
+        <section class="flex-1 workspace relative overflow-y-auto p-4 space-y-2 panel-hidden-mobile" id="workspace" dropzone="move" @dragover.prevent @drop="dropHandler">
+            <div class="text-xs text-zinc-500 mb-2 bg-zinc-900/60 p-2 rounded border border-zinc-700">
+                💡 Блоки действий (⚙️ Физика и действия) привязываются к <b>ближайшему блоку-событию над ними</b> — они выполнятся только для объектов из этого события, а не для всех объектов сразу.
+            </div>
+            <div id="dropHint" class="text-zinc-500 italic text-center mt-10">⬅️ Перетащи блоки сюда или кликни для добавления</div>
+        </section>
+    </main>
+
+    <div id="gameOverlay" class="fixed inset-0 bg-black/90 hidden flex flex-col p-4 z-50">
+        <div class="flex justify-between items-center mb-2">
+            <h2 class="text-xl font-bold text-yellow-500">🎮 Игровой процесс</h2>
+            <button id="closeGame" class="bg-zinc-700 px-4 py-2 rounded-full text-sm">✕ Выход</button>
+        </div>
+        <div id="canvasContainer" class="game-canvas flex-1 relative"></div>
+        <div id="gameControls" class="mt-4"></div>
+        <div id="pcHint"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> или <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd> — движение · <kbd>Esc</kbd> — выход</div>
+        <div id="varPanel" class="absolute top-20 left-6 text-sm"></div>
+    </div>
+
+    <div id="modal" class="fixed inset-0 bg-black/80 hidden items-center justify-center z-[100] p-4">
+        <div class="bg-zinc-800 p-6 rounded-xl w-full max-w-sm border border-yellow-700 max-h-[85vh] overflow-y-auto scroll-hide">
+            <h3 id="modalTitle" class="text-lg mb-4 font-bold text-yellow-500">Параметры блока</h3>
+            <div id="modalInputs" class="space-y-4"></div>
+            <div class="mt-6 flex gap-2 sticky bottom-0 bg-zinc-800 pt-2">
+                <button id="saveBlock" class="flex-1 bg-blue-600 py-3 rounded font-bold text-base">✓ OK</button>
+                <button id="cancelBlock" class="flex-1 bg-zinc-600 py-3 rounded font-bold text-base">✗ Отмена</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        (function() {
+            /* ===== RKCPlay: API достижений ===== */
+            function rkcUnlock(id){
+                try{
+                    if(window.parent && window.parent.RKC && window.parent.RKC.unlock) window.parent.RKC.unlock(id);
+                    else if(window.parent && window.parent !== window)
+                        window.parent.postMessage({type:'rkc:ach:unlock', id:id}, '*');
+                }catch(e){}
+            }
+            function rkcProgress(id, cur){
+                try{
+                    if(window.parent && window.parent.RKC && window.parent.RKC.progress) window.parent.RKC.progress(id, cur);
+                    else if(window.parent && window.parent !== window)
+                        window.parent.postMessage({type:'rkc:ach:progress', id:id, cur:cur}, '*');
+                }catch(e){}
+            }
+
+            const palette = document.getElementById('palette-categories');
+            const workspace = document.getElementById('workspace');
+            const runBtn = document.getElementById('runBtn');
+            const clearBtn = document.getElementById('clearBtn');
+            const gameOverlay = document.getElementById('gameOverlay');
+            const closeGame = document.getElementById('closeGame');
+            const canvas = document.getElementById('canvasContainer');
+            const gameControls = document.getElementById('gameControls');
+            const modal = document.getElementById('modal');
+            const modalInputs = document.getElementById('modalInputs');
+            const dropHint = document.getElementById('dropHint');
+            const palettePanel = document.getElementById('palettePanel');
+            const tabPalette = document.getElementById('tabPalette');
+            const tabWorkspace = document.getElementById('tabWorkspace');
+
+            function showMobileTab(tab) {
+                if (tab === 'palette') {
+                    palettePanel.classList.remove('panel-hidden-mobile');
+                    workspace.classList.add('panel-hidden-mobile');
+                    tabPalette.classList.add('active');
+                    tabWorkspace.classList.remove('active');
+                } else {
+                    palettePanel.classList.add('panel-hidden-mobile');
+                    workspace.classList.remove('panel-hidden-mobile');
+                    tabWorkspace.classList.add('active');
+                    tabPalette.classList.remove('active');
+                }
+            }
+            tabPalette.addEventListener('click', () => showMobileTab('palette'));
+            tabWorkspace.addEventListener('click', () => showMobileTab('workspace'));
+
+            let script = [];
+            let currentEditingIdx = -1;
+
+            const BLOCK_DEFS = {
+                onStart:           { title: "При старте", params: [], category: 'events' },
+                onButtonTouch:     { title: "Когда касается кнопки", params: ['имя_кнопки'], category: 'events' },
+                onCollide:         { title: "Когда сталкиваются", params: ['объект1', 'объект2'], category: 'events' },
+                createChar:        { title: "Создать персонажа", params: ['имя'], category: 'objects' },
+                createBlock:       { title: "Создать блок", params: ['имя'], category: 'objects' },
+                createBtn:         { title: "Создать кнопку", params: ['имя'], category: 'objects' },
+                setPosition:       { title: "Точка появления", params: ['объект', 'x', 'y'], category: 'objects' },
+                controlObj:        { title: "Управление стрелками", params: ['предмет'], category: 'control' },
+                createVar:         { title: "Создать переменную", params: ['имя'], category: 'vars' },
+                setVar:            { title: "Присвоить", params: ['имя', 'значение'], category: 'vars' },
+                incVar:            { title: "Увеличить", params: ['имя', 'на сколько'], category: 'vars' },
+                moveAway:          { title: "двигаться от", params: ['объект'], category: 'physics' },
+                blockPass:         { title: "не пропускать", params: ['объект'], category: 'physics' },
+                disappear:         { title: "исчезнуть", params: ['объект'], category: 'physics' },
+                changeVarOnTouch:  { title: "изменить переменную при касании", params: ['имя', 'значение'], category: 'physics' },
+                endGame:           { title: "завершить игру", params: [], category: 'physics' }
+            };
+
+            const EVENT_TYPES = ['onStart', 'onButtonTouch', 'onCollide'];
+            const ACTION_TYPES = ['moveAway', 'blockPass', 'disappear', 'changeVarOnTouch', 'endGame'];
+            const SETUP_TYPES = ['createVar', 'setVar', 'incVar', 'createChar', 'createBlock', 'createBtn', 'setPosition', 'controlObj'];
+
+            function groupScript() {
+                const groups = [];
+                let current = null;
+                script.forEach(b => {
+                    if (EVENT_TYPES.includes(b.type)) {
+                        current = { type: b.type, params: b.params, actions: [] };
+                        groups.push(current);
+                    } else if (ACTION_TYPES.includes(b.type) && current) {
+                        current.actions.push(b);
+                    } else {
+                        current = null;
+                    }
+                });
+                return groups;
+            }
+
+            document.querySelectorAll('.block[draggable="true"]').forEach(block => {
+                block.addEventListener('dragstart', e => {
+                    e.dataTransfer.setData('text/plain', block.dataset.type);
+                    e.dataTransfer.effectAllowed = 'move';
+                });
+            });
+
+            workspace.addEventListener('dragover', e => e.preventDefault());
+            workspace.addEventListener('drop', e => {
+                e.preventDefault();
+                const type = e.dataTransfer.getData('text/plain');
+                if (!type) return;
+                addBlockByType(type);
+            });
+
+            palette.addEventListener('click', (e) => {
+                const blockEl = e.target.closest('.block');
+                if (!blockEl) return;
+                addBlockByType(blockEl.dataset.type);
+            });
+
+            function addBlockByType(type) {
+                const def = BLOCK_DEFS[type];
+                if (!def) return;
+                const newBlock = {
+                    type,
+                    params: def.params.map(p => {
+                        if (p.includes('имя') || p.includes('предмет')) return 'объект1';
+                        if (p.includes('цифра') || p.includes('значение')) return '0';
+                        if (p === 'x' || p === 'y') return '50';
+                        return '';
+                    })
+                };
+                script.push(newBlock);
+
+                // --- достижения ---
+                if (script.length === 1) rkcUnlock('firstblock');
+
+                renderWorkspace();
+                if (window.innerWidth < 768) showMobileTab('workspace');
+            }
+
+            window.editBlock = (idx) => {
+                currentEditingIdx = idx;
+                const b = script[idx];
+                const def = BLOCK_DEFS[b.type];
+                document.getElementById('modalTitle').innerText = def.title;
+                modalInputs.innerHTML = '';
+
+                def.params.forEach((p, pIdx) => {
+                    const val = b.params[pIdx] || '';
+                    const inputId = `param-${pIdx}`;
+
+                    if (p.includes('оператор') || p === '=') {
+                        modalInputs.innerHTML += `
+                            <label class="block text-xs text-zinc-400">${p}</label>
+                            <select class="w-full bg-zinc-700 p-3 rounded text-base" id="${inputId}">
+                                <option value="=" ${val === '=' ? 'selected':''}>=</option>
+                                <option value=">" ${val === '>' ? 'selected':''}>&gt;</option>
+                                <option value="<" ${val === '<' ? 'selected':''}>&lt;</option>
+                            </select>
+                        `;
+                    } else {
+                        modalInputs.innerHTML += `
+                            <label class="block text-xs text-zinc-400">${p}</label>
+                            <input type="text" class="w-full bg-zinc-700 p-3 rounded text-base" id="${inputId}" value="${val}" placeholder="Введите...">
+                        `;
+                    }
+                });
+
+                modal.style.display = 'flex';
+                const first = modalInputs.querySelector('input, select');
+                if (first) { first.focus(); if (first.select) first.select(); }
+            };
+
+            document.getElementById('saveBlock').onclick = () => {
+                const b = script[currentEditingIdx];
+                const def = BLOCK_DEFS[b.type];
+                b.params = def.params.map((_, i) => {
+                    const el = document.getElementById(`param-${i}`);
+                    return el ? el.value : '';
+                });
+                modal.style.display = 'none';
+                renderWorkspace();
+            };
+
+            document.getElementById('cancelBlock').onclick = () => {
+                modal.style.display = 'none';
+            };
+
+            window.removeBlock = (idx) => {
+                script.splice(idx, 1);
+                renderWorkspace();
+            };
+
+            function renderWorkspace() {
+                dropHint.style.display = script.length ? 'none' : 'block';
+
+                let openEvent = null;
+                const blocksHtml = script.map((b, idx) => {
+                    const def = BLOCK_DEFS[b.type];
+                    let bgColor = "bg-zinc-700";
+                    if (def.category === 'events') bgColor = "bg-yellow-700";
+                    else if (def.category === 'objects') bgColor = "bg-blue-700";
+                    else if (def.category === 'control') bgColor = "bg-purple-700";
+                    else if (def.category === 'vars') bgColor = "bg-teal-700";
+                    else if (def.category === 'physics') bgColor = "bg-rose-700";
+
+                    let content = def.title;
+                    if (b.params.length > 0) {
+                        content += ` <span class="text-white/60">[${b.params.join(', ')}]</span>`;
+                    }
+
+                    const isEvent = EVENT_TYPES.includes(b.type);
+                    const isAction = ACTION_TYPES.includes(b.type);
+                    let nestClass = '';
+                    let prefix = '';
+
+                    if (isEvent) {
+                        openEvent = b;
+                    } else if (isAction && openEvent) {
+                        nestClass = 'ml-6 border-l-4 border-dashed border-yellow-600/50 pl-3';
+                        prefix = '<span class="text-yellow-500 mr-1">↳</span>';
+                    } else if (isAction && !openEvent) {
+                        nestClass = 'ml-6 border-l-4 border-red-600 pl-3';
+                        prefix = '<span class="text-red-400 mr-1" title="Нет события-родителя">⚠️</span>';
+                        openEvent = null;
+                    } else {
+                        openEvent = null;
+                    }
+
+                    return `
+                        <div class="flex items-center gap-2 group ${nestClass}">
+                            <div onclick="editBlock(${idx})" class="flex-1 ${bgColor} p-3 rounded-lg shadow-md font-medium text-sm border-l-4 border-white/20 cursor-pointer hover:brightness-110 transition">
+                                ${prefix}${content}
+                            </div>
+                            <button onclick="removeBlock(${idx})" class="bg-red-900/70 p-3 rounded-lg text-xs hover:bg-red-800 transition">✕</button>
+                        </div>
+                    `;
+                }).join('');
+
+                workspace.innerHTML = '';
+                workspace.appendChild(dropHint);
+                workspace.insertAdjacentHTML('beforeend', blocksHtml);
+            }
+
+            clearBtn.onclick = () => {
+                if (confirm("Очистить весь скрипт?")) {
+                    script = [];
+                    renderWorkspace();
+                }
+            };
+
+            document.querySelectorAll('.category-title').forEach(title => {
+                title.addEventListener('click', () => {
+                    const catId = title.dataset.cat;
+                    const blocksDiv = document.getElementById(`cat-${catId}`);
+                    blocksDiv.classList.toggle('open');
+                    title.querySelector('span').innerText = blocksDiv.classList.contains('open') ? '▼' : '▶';
+                });
+            });
+
+            let runtimeVars = {};
+            let runtimeObjects = {};
+            let eventGroups = [];
+            let gameInterval;
+            let gameActive = false;
+            let controlled = [];
+            const heldKeys = new Set();
+            const pcHint = document.getElementById('pcHint');
+
+            function resetGame() {
+                heldKeys.clear();
+                controlled = [];
+                pcHint.classList.remove('on');
+                if (gameInterval) clearInterval(gameInterval);
+                canvas.innerHTML = '';
+                gameControls.innerHTML = '';
+                runtimeVars = {};
+                runtimeObjects = {};
+                eventGroups = [];
+                gameActive = true;
+            }
+
+            runBtn.onclick = () => {
+                gameOverlay.style.display = 'flex';
+                resetGame();
+
+                eventGroups = groupScript();
+
+                script.forEach(block => {
+                    const p = block.params;
+                    switch (block.type) {
+                        case 'createVar':
+                            runtimeVars[p[0]] = 0;
+                            break;
+                        case 'setVar':
+                            runtimeVars[p[0]] = isNaN(Number(p[1])) ? p[1] : Number(p[1]);
+                            break;
+                        case 'incVar':
+                            if (runtimeVars[p[0]] !== undefined) runtimeVars[p[0]] += Number(p[1]) || 1;
+                            break;
+                        case 'createChar':
+                        case 'createBlock':
+                        case 'createBtn': {
+                            const icon = block.type === 'createChar' ? '👤' : (block.type === 'createBlock' ? '🧱' : '🔘');
+                            const type = block.type.replace('create','').toLowerCase();
+                            createObject(p[0], icon, type);
+                            break;
+                        }
+                        case 'setPosition': {
+                            const obj = runtimeObjects[p[0]];
+                            if (obj) {
+                                obj.x = Math.min(95, Math.max(5, Number(p[1]) || 50));
+                                obj.y = Math.min(95, Math.max(5, Number(p[2]) || 50));
+                                updateObjectPos(obj);
+                            }
+                            break;
+                        }
+                    }
+                });
+
+                eventGroups
+                    .filter(g => g.type === 'onStart')
+                    .forEach(g => performActions(g.actions, {}));
+
+                gameInterval = setInterval(() => {
+                    if (!gameActive) return;
+                    updateGame();
+                }, 100);
+
+                updateUIVars();
+            };
+
+            function createObject(name, icon, objType) {
+                const el = document.createElement('div');
+                el.className = "object-on-canvas";
+                el.innerHTML = `<div>${icon}</div><span>${name}</span>`;
+                el.style.left = "50%";
+                el.style.top = "50%";
+                el.dataset.name = name;
+                canvas.appendChild(el);
+                runtimeObjects[name] = { el, x: 50, y: 50, type: objType };
+            }
+
+            function updateObjectPos(obj) {
+                obj.el.style.left = obj.x + '%';
+                obj.el.style.top = obj.y + '%';
+            }
+
+            function updateUIVars() {
+                let varPanel = document.getElementById('varPanel');
+                if (!varPanel) {
+                    varPanel = document.createElement('div');
+                    varPanel.id = 'varPanel';
+                    varPanel.className = "absolute top-2 left-2 bg-black/50 p-2 rounded text-xs pointer-events-none";
+                    canvas.appendChild(varPanel);
+                }
+                varPanel.innerHTML = '📊 ' + Object.entries(runtimeVars).map(([k,v]) => `${k}: ${v}`).join(' • ');
+            }
+
+            function updateGame() {
+                const objects = Object.values(runtimeObjects);
+                for (let i = 0; i < objects.length; i++) {
+                    for (let j = i+1; j < objects.length; j++) {
+                        const a = objects[i];
+                        const b = objects[j];
+                        const dist = Math.hypot(a.x - b.x, a.y - b.y);
+                        if (dist < 8) {
+                            handleCollision(a, b);
+                            handleCollision(b, a);
+                        }
+                    }
+                }
+                objects.forEach(obj => {
+                    if (obj.type === 'btn') {
+                        objects.forEach(other => {
+                            if (other === obj) return;
+                            const dist = Math.hypot(obj.x - other.x, obj.y - other.y);
+                            if (dist < 8) triggerButtonTouch(obj, other);
+                        });
+                    }
+                });
+                updateUIVars();
+            }
+
+            function performActions(actions, ctx) {
+                actions.forEach(block => {
+                    switch (block.type) {
+                        case 'moveAway': {
+                            const targetName = block.params[0];
+                            let target = null, other = null;
+                            if (ctx.self && ctx.self.el.dataset.name === targetName) {
+                                target = ctx.self; other = ctx.other;
+                            } else if (ctx.other && ctx.other.el.dataset.name === targetName) {
+                                target = ctx.other; other = ctx.self;
+                            }
+                            if (target && other) {
+                                const dx = target.x - other.x;
+                                const dy = target.y - other.y;
+                                const len = Math.hypot(dx, dy);
+                                if (len > 0.1) {
+                                    target.x += (dx / len) * 5;
+                                    target.y += (dy / len) * 5;
+                                    target.x = Math.min(95, Math.max(5, target.x));
+                                    target.y = Math.min(95, Math.max(5, target.y));
+                                    updateObjectPos(target);
+                                }
+                            }
+                            break;
+                        }
+                        case 'disappear': {
+                            const targetName = block.params[0];
+                            const target = (ctx.self && ctx.self.el.dataset.name === targetName) ? ctx.self
+                                         : (ctx.other && ctx.other.el.dataset.name === targetName) ? ctx.other
+                                         : null;
+                            if (target) {
+                                target.el.remove();
+                                delete runtimeObjects[targetName];
+                            }
+                            break;
+                        }
+                        case 'changeVarOnTouch': {
+                            const [varName, val] = block.params;
+                            if (runtimeVars[varName] !== undefined) {
+                                runtimeVars[varName] = Number(val) || 0;
+                            }
+                            break;
+                        }
+                        case 'endGame': {
+                            gameActive = false;
+                            clearInterval(gameInterval);
+                            alert('Игра завершена');
+                            break;
+                        }
+                        case 'blockPass':
+                            break;
+                    }
+                });
+            }
+
+            function handleCollision(a, b) {
+                eventGroups.forEach(group => {
+                    if (group.type !== 'onCollide') return;
+                    const [obj1, obj2] = group.params;
+                    const aName = a.el.dataset.name, bName = b.el.dataset.name;
+                    if ((obj1 === aName && obj2 === bName) || (obj1 === bName && obj2 === aName)) {
+                        performActions(group.actions, { self: a, other: b });
+                    }
+                });
+            }
+
+            function triggerButtonTouch(buttonObj, toucher) {
+                eventGroups.forEach(group => {
+                    if (group.type !== 'onButtonTouch') return;
+                    if (group.params[0] === buttonObj.el.dataset.name) {
+                        performActions(group.actions, { self: toucher, other: buttonObj });
+                    }
+                });
+            }
+
+            function setupController(targetName) {
+                const obj = runtimeObjects[targetName];
+                if (!obj) return;
+                if (!controlled.includes(targetName)) controlled.push(targetName);
+                pcHint.classList.add('on');
+
+                const step = 5;
+                const move = (dx, dy) => {
+                    obj.x = Math.min(95, Math.max(5, obj.x + dx));
+                    obj.y = Math.min(95, Math.max(5, obj.y + dy));
+                    updateObjectPos(obj);
+                };
+
+                const layout = [
+                    null, '⬆️', null,
+                    '⬅️', null, '➡️',
+                    null, '⬇️', null
+                ];
+                const actionsByDir = {
+                    '⬆️': () => move(0, -step),
+                    '⬇️': () => move(0, step),
+                    '⬅️': () => move(-step, 0),
+                    '➡️': () => move(step, 0)
+                };
+                layout.forEach(dir => {
+                    if (!dir) {
+                        gameControls.appendChild(document.createElement('div'));
+                        return;
+                    }
+                    const btn = document.createElement('button');
+                    btn.className = "control-btn";
+                    btn.innerText = dir;
+                    btn.onclick = actionsByDir[dir];
+                    gameControls.appendChild(btn);
+                });
+            }
+
+            function setupAllControllers() {
+                script.forEach(block => {
+                    if (block.type === 'controlObj') {
+                        setupController(block.params[0]);
+                    }
+                });
+            }
+
+            const originalRun = runBtn.onclick;
+            runBtn.onclick = () => {
+                originalRun();
+                setTimeout(() => {
+                    setupAllControllers();
+
+                    // --- достижения: запусковые ---
+                    rkcUnlock('firstrun');
+                    const objCount = Object.keys(runtimeObjects).length;
+                    if (objCount > 0) rkcUnlock('scene');
+                    const types = new Set(script.map(b => b.type));
+                    if (objCount > 0 && types.has('controlObj') && types.has('createVar')) {
+                        rkcUnlock('realgame');
+                    }
+                }, 50);
+            };
+
+            const KEYMAP = {
+                ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd',
+                ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r'
+            };
+            const MOVE_SPEED = 40;
+            const clamp = v => Math.min(95, Math.max(5, v));
+            let lastFrame = 0;
+
+            function moveLoop(t) {
+                requestAnimationFrame(moveLoop);
+                const dt = Math.min(0.05, (t - lastFrame) / 1000);
+                lastFrame = t;
+                if (!gameActive || !heldKeys.size) return;
+                const dx = (heldKeys.has('r') ? 1 : 0) - (heldKeys.has('l') ? 1 : 0);
+                const dy = (heldKeys.has('d') ? 1 : 0) - (heldKeys.has('u') ? 1 : 0);
+                if (!dx && !dy) return;
+                const len = Math.hypot(dx, dy);
+                controlled.forEach(name => {
+                    const obj = runtimeObjects[name];
+                    if (!obj) return;
+                    obj.x = clamp(obj.x + dx / len * MOVE_SPEED * dt);
+                    obj.y = clamp(obj.y + dy / len * MOVE_SPEED * dt);
+                    updateObjectPos(obj);
+                });
+            }
+            requestAnimationFrame(moveLoop);
+
+            window.addEventListener('keydown', e => {
+                if (gameOverlay.style.display === 'flex') {
+                    if (e.key === 'Escape') { closeGame.click(); e.preventDefault(); return; }
+                    const d = KEYMAP[e.code];
+                    if (d) { heldKeys.add(d); e.preventDefault(); }
+                } else if (modal.style.display === 'flex') {
+                    if (e.key === 'Escape') { document.getElementById('cancelBlock').click(); e.preventDefault(); }
+                    else if (e.key === 'Enter') { document.getElementById('saveBlock').click(); e.preventDefault(); }
+                } else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                    runBtn.click(); e.preventDefault();
+                }
+            });
+            window.addEventListener('keyup', e => {
+                const d = KEYMAP[e.code];
+                if (d) heldKeys.delete(d);
+            });
+            window.addEventListener('blur', () => heldKeys.clear());
+
+            closeGame.onclick = () => {
+                gameActive = false;
+                clearInterval(gameInterval);
+                heldKeys.clear();
+                controlled = [];
+                pcHint.classList.remove('on');
+                gameOverlay.style.display = 'none';
+            };
+
+            renderWorkspace();
+        })();
+    </script>
+</body>
+</html>
