@@ -1,6 +1,6 @@
-import { useReducer, useState } from "react";
+import { useEffect, useReducer, useState } from "react";
 import { createElement, createProject, type ElementKind } from "./core/model/project";
-import { projectReducer } from "./core/model/projectReducer";
+import { canRedo, canUndo, createHistoryState, historyReducer } from "./core/history/historyReducer";
 
 const elementLabels: Record<ElementKind, string> = {
   heading: "Heading",
@@ -11,12 +11,33 @@ const elementLabels: Record<ElementKind, string> = {
 };
 
 function App() {
-  const [project, dispatch] = useReducer(projectReducer, undefined, () => createProject());
+  const [history, dispatch] = useReducer(historyReducer, undefined, () => createHistoryState(createProject()));
+  const { present: project } = history;
   const { elements } = project;
   const [selectedId, setSelectedId] = useState<string | null>("welcome-title");
   const [activeView, setActiveView] = useState<"editor" | "preview">("editor");
 
   const selected = elements.find((element) => element.id === selectedId) ?? null;
+
+  useEffect(() => {
+    function handleHistoryShortcut(event: KeyboardEvent) {
+      const target = event.target as HTMLElement | null;
+      const isEditingText = target instanceof HTMLElement &&
+        (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
+      if (isEditingText || !(event.ctrlKey || event.metaKey)) return;
+
+      if (event.key.toLowerCase() === "z") {
+        event.preventDefault();
+        dispatch({ type: event.shiftKey ? "history/redo" : "history/undo" });
+      } else if (event.key.toLowerCase() === "y") {
+        event.preventDefault();
+        dispatch({ type: "history/redo" });
+      }
+    }
+
+    window.addEventListener("keydown", handleHistoryShortcut);
+    return () => window.removeEventListener("keydown", handleHistoryShortcut);
+  }, []);
 
   function addElement(kind: ElementKind) {
     const newElement = createElement({
@@ -60,6 +81,8 @@ function App() {
           <span className="save-state"><i /> Local workspace</span>
         </div>
         <div className="top-actions">
+          <button className="quiet-button history-button" type="button" title="Undo (Ctrl+Z)" aria-label="Undo" disabled={!canUndo(history)} onClick={() => dispatch({ type: "history/undo" })}>↶</button>
+          <button className="quiet-button history-button" type="button" title="Redo (Ctrl+Y)" aria-label="Redo" disabled={!canRedo(history)} onClick={() => dispatch({ type: "history/redo" })}>↷</button>
           <button className="quiet-button" type="button" onClick={() => setActiveView("editor")}>Editor</button>
           <button className="primary-button" type="button" onClick={() => setActiveView("preview")}>Preview <span>↗</span></button>
         </div>
