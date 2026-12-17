@@ -119,3 +119,5 @@ button { cursor: pointer; }
   .project-title { gap: 4px; }
   .save-state { display: none; }
 }
+.history-button { min-width: 32px; padding: 7px 9px; font-size: 17px; line-height: 1; }
+.history-button:disabled { opacity: .35; cursor: not-allowed; }
