@@ -1,6 +1,7 @@
 import { useEffect, useReducer, useState } from "react";
 import { createElement, createProject, type ElementKind } from "./core/model/project";
 import { canRedo, canUndo, createHistoryState, historyReducer } from "./core/history/historyReducer";
+import { renderProjectHtml } from "./renderer/htmlRenderer";
 
 const elementLabels: Record<ElementKind, string> = {
   heading: "Heading",
@@ -135,7 +136,15 @@ function App() {
           </div>
 
           <div className="canvas-stage">
-            <div className={`page-canvas ${activeView === "preview" ? "preview-mode" : ""}`}>
+            {activeView === "preview" ? (
+              <iframe
+                className="project-preview-frame"
+                title="Project preview"
+                sandbox=""
+                srcDoc={renderProjectHtml(project)}
+              />
+            ) : (
+            <div className="page-canvas">
               <div className="canvas-page-label">HOME PAGE <span>·</span> 1440 PX</div>
               <div className="page-content">
                 {elements.map((element) => {
@@ -153,6 +162,7 @@ function App() {
                 {elements.length === 0 && <div className="canvas-empty">Your page is empty.<br /><span>Add an element from the left panel.</span></div>}
               </div>
             </div>
+            )}
           </div>
           <div className="canvas-footer"><span>●</span> {activeView === "preview" ? "Preview mode" : "Design mode"} <span className="footer-divider">/</span> {elements.length} elements</div>
         </section>
