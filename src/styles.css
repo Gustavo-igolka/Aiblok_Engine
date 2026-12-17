@@ -121,3 +121,5 @@ button { cursor: pointer; }
 }
 .history-button { min-width: 32px; padding: 7px 9px; font-size: 17px; line-height: 1; }
 .history-button:disabled { opacity: .35; cursor: not-allowed; }
+
+.project-preview-frame { display: block; width: min(100%, 960px); min-height: 620px; border: 0; border-radius: 4px; background: #fff; box-shadow: 0 15px 55px rgba(0,0,0,.32); }
