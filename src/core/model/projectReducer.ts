@@ -21,6 +21,9 @@ export function projectReducer(
       return { ...project, elements: [...project.elements, action.element] };
 
     case "element/update":
+      if (!project.elements.some((element) => element.id === action.id)) {
+        return project;
+      }
       return {
         ...project,
         elements: project.elements.map((element) =>
@@ -29,6 +32,9 @@ export function projectReducer(
       };
 
     case "element/remove":
+      if (!project.elements.some((element) => element.id === action.id)) {
+        return project;
+      }
       return {
         ...project,
         elements: project.elements.filter((element) => element.id !== action.id),
