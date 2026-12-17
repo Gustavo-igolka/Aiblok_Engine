@@ -19,7 +19,7 @@ function App() {
   const selected = elements.find((element) => element.id === selectedId) ?? null;
 
   function addElement(kind: ElementKind) {
-      const newElement = createElement({
+    const newElement = createElement({
       kind,
       name: elementLabels[kind],
       content:
