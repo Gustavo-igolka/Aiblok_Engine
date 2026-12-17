@@ -1,19 +1,6 @@
-import { useState } from "react";
-
-type ElementKind = "heading" | "text" | "button" | "image" | "container";
-
-type ProjectElement = {
-  id: string;
-  kind: ElementKind;
-  name: string;
-  content: string;
-};
-
-const initialElements: ProjectElement[] = [
-  { id: "welcome-title", kind: "heading", name: "Heading", content: "Build something great." },
-  { id: "welcome-text", kind: "text", name: "Text", content: "Your next web project starts here." },
-  { id: "welcome-button", kind: "button", name: "Button", content: "Get started" },
-];
+import { useReducer, useState } from "react";
+import { createElement, createProject, type ElementKind } from "./core/model/project";
+import { projectReducer } from "./core/model/projectReducer";
 
 const elementLabels: Record<ElementKind, string> = {
   heading: "Heading",
@@ -24,17 +11,15 @@ const elementLabels: Record<ElementKind, string> = {
 };
 
 function App() {
-  const [elements, setElements] = useState(initialElements);
+  const [project, dispatch] = useReducer(projectReducer, undefined, () => createProject());
+  const { elements } = project;
   const [selectedId, setSelectedId] = useState<string | null>("welcome-title");
-  const [projectName, setProjectName] = useState("Untitled project");
   const [activeView, setActiveView] = useState<"editor" | "preview">("editor");
 
   const selected = elements.find((element) => element.id === selectedId) ?? null;
 
   function addElement(kind: ElementKind) {
-    const id = `${kind}-${Date.now()}`;
-    const newElement: ProjectElement = {
-      id,
+      const newElement = createElement({
       kind,
       name: elementLabels[kind],
       content:
@@ -42,22 +27,20 @@ function App() {
         kind === "text" ? "Write something..." :
         kind === "button" ? "Button" :
         kind === "image" ? "Image placeholder" : "Container",
-    };
-    setElements((current) => [...current, newElement]);
-    setSelectedId(id);
+    });
+    dispatch({ type: "element/add", element: newElement });
+    setSelectedId(newElement.id);
     setActiveView("editor");
   }
 
   function updateSelectedContent(content: string) {
     if (!selectedId) return;
-    setElements((current) =>
-      current.map((element) => element.id === selectedId ? { ...element, content } : element),
-    );
+    dispatch({ type: "element/update", id: selectedId, changes: { content } });
   }
 
   function removeSelected() {
     if (!selectedId) return;
-    setElements((current) => current.filter((element) => element.id !== selectedId));
+    dispatch({ type: "element/remove", id: selectedId });
     setSelectedId(null);
   }
 
@@ -71,8 +54,8 @@ function App() {
         <div className="project-title">
           <input
             aria-label="Project name"
-            value={projectName}
-            onChange={(event) => setProjectName(event.target.value)}
+            value={project.name}
+            onChange={(event) => dispatch({ type: "project/rename", name: event.target.value })}
           />
           <span className="save-state"><i /> Local workspace</span>
         </div>
@@ -157,7 +140,7 @@ function App() {
             <div className="inspector-content">
               <div className="selected-type"><span className="type-icon">{selected.kind === "heading" ? "H" : selected.kind === "text" ? "¶" : selected.kind === "button" ? "▰" : selected.kind === "image" ? "▧" : "□"}</span><div><strong>{selected.name}</strong><small>{selected.kind} element</small></div></div>
               <label className="field-label" htmlFor="element-name">Layer name</label>
-              <input id="element-name" className="text-field" value={selected.name} onChange={(event) => setElements((current) => current.map((element) => element.id === selected.id ? { ...element, name: event.target.value } : element))} />
+              <input id="element-name" className="text-field" value={selected.name} onChange={(event) => dispatch({ type: "element/update", id: selected.id, changes: { name: event.target.value } })} />
               <label className="field-label" htmlFor="element-content">Content</label>
               <textarea id="element-content" className="text-field content-field" value={selected.content} onChange={(event) => updateSelectedContent(event.target.value)} />
               <div className="inspector-section"><span>LAYOUT</span><small>Coming in the next milestone</small></div>
